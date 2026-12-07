@@ -178,10 +178,7 @@ pub static RU: Strings = Strings {
     discord_wait_approve: "Подтвердите доступ в окне Discord…",
     discord_exchanging: "Получение токена…",
     discord_denied: "Авторизация не выполнена",
-    discord_oauth_hint: "Если вы нажали «Отмена» — просто авторизуйтесь ещё раз. Если нажали «Authorise», а ошибка осталась:
-- в программе Discord сейчас открыт аккаунт «{account}». Приложение в Developer Portal должно быть создано именно этим аккаунтом (частая ошибка — в браузере вход выполнен в другой аккаунт);
-- либо добавьте «{account}» в Developer Portal > App Testers и примите приглашение;
-- если приложение создано внутри Team, добавьте себя в App Testers.",
+    discord_oauth_hint: "Если вы нажали «Отмена», просто авторизуйтесь ещё раз. Если нажали «Authorise», а ошибка осталась:\n- добавьте свой аккаунт «{account}» в Developer Portal > App Testers и подтвердите приглашение (письмо придёт на почту), затем нажмите «Авторизовать» снова. Discord иногда требует этого даже от владельца приложения;\n- проверьте, что приложение в Developer Portal создано тем же аккаунтом «{account}», что открыт в программе Discord;\n- если приложение создано внутри Team, тоже добавьте себя в App Testers.",
     discord_exchange_failed: "Не удалось получить токен (проверьте Client Secret)",
     discord_dm: "Личный звонок",
     discord_group: "Групповой звонок",
@@ -242,7 +239,7 @@ pub static RU: Strings = Strings {
     discord_client_secret: "Client Secret",
     discord_authorize: "Авторизовать в Discord",
     discord_logout: "Сбросить авторизацию",
-    discord_help: "1. Создайте приложение в Discord Developer Portal.\n2. OAuth2 > скопируйте Client ID и Client Secret, в Redirects добавьте http://localhost.\n3. Вставьте их сюда и нажмите «Авторизовать», затем подтвердите в окне Discord.\nРаботает для владельца приложения и тестеров (Developer Portal > App Testers).",
+    discord_help: "1. Создайте приложение в Discord Developer Portal.\n2. OAuth2 > скопируйте Client ID и Client Secret, в Redirects добавьте http://localhost.\n3. App Testers > добавьте свой же аккаунт и подтвердите приглашение из письма. Discord иногда не выдаёт доступ к голосу без этого шага даже владельцу приложения.\n4. Вставьте Client ID и Client Secret сюда, нажмите «Авторизовать» и подтвердите в окне Discord.",
     open_dev_portal: "Открыть Discord Developer Portal",
     obs_host: "Адрес",
     obs_port: "Порт",
@@ -295,10 +292,7 @@ pub static EN: Strings = Strings {
     discord_wait_approve: "Approve access in the Discord window…",
     discord_exchanging: "Getting token…",
     discord_denied: "Authorization failed",
-    discord_oauth_hint: "If you clicked “Cancel”, just authorize again. If you clicked “Authorise” and still see this:
-- the Discord app is logged in as “{account}”. The application in the Developer Portal must be created by this account (a common mistake is being logged into another account in the browser);
-- or add “{account}” under Developer Portal > App Testers and accept the invite;
-- if the application belongs to a Team, add yourself to App Testers.",
+    discord_oauth_hint: "If you clicked “Cancel”, just authorize again. If you clicked “Authorise” and still see this:\n- add your own account “{account}” under Developer Portal > App Testers and confirm the invite (it arrives by email), then click “Authorize” again. Discord sometimes requires this even from the application owner;\n- make sure the application was created by the same account “{account}” that is logged into the Discord app;\n- if the application belongs to a Team, add yourself to App Testers as well.",
     discord_exchange_failed: "Could not get a token (check the Client Secret)",
     discord_dm: "Direct call",
     discord_group: "Group call",
@@ -359,7 +353,7 @@ pub static EN: Strings = Strings {
     discord_client_secret: "Client Secret",
     discord_authorize: "Authorize in Discord",
     discord_logout: "Reset authorization",
-    discord_help: "1. Create an application in the Discord Developer Portal.\n2. OAuth2 > copy the Client ID and Client Secret, add http://localhost to Redirects.\n3. Paste them here, click “Authorize” and confirm in the Discord window.\nWorks for the application owner and testers (Developer Portal > App Testers).",
+    discord_help: "1. Create an application in the Discord Developer Portal.\n2. OAuth2 > copy the Client ID and Client Secret, add http://localhost to Redirects.\n3. App Testers > add your own account and confirm the invite from the email. Without this step Discord sometimes refuses voice access even to the application owner.\n4. Paste the Client ID and Client Secret here, click “Authorize” and confirm in the Discord window.",
     open_dev_portal: "Open Discord Developer Portal",
     obs_host: "Host",
     obs_port: "Port",

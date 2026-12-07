@@ -44,11 +44,12 @@ Discord отдаёт состояние микрофона только прил
    - скопируйте **Client ID**;
    - нажмите **Reset Secret** и скопируйте **Client Secret** (он показывается один раз);
    - в разделе **Redirects** нажмите **Add Redirect**, введите `http://localhost` и сохраните изменения.
-3. В настройках Mic HUD на вкладке **Discord**:
+3. Слева выберите **App Testers**, добавьте **свой же аккаунт** и подтвердите приглашение из письма на почте. Шаг выглядит лишним, ведь вы владелец приложения, но без него Discord иногда отказывает в доступе к голосу (ошибка `5000: OAuth2 Error` после нажатия «Authorise»). Проще сделать его сразу.
+4. В настройках Mic HUD на вкладке **Discord**:
    - вставьте Client ID и нажмите **«Применить»**;
    - вставьте Client Secret и нажмите **«Сохранить»**;
    - нажмите **«Авторизовать в Discord»**.
-4. В Discord появится окно с запросом доступа. Нажмите **«Авторизовать»**.
+5. В Discord появится окно с запросом доступа. Нажмите **«Авторизовать»**.
 
 Готово. Повторно авторизоваться не нужно: токен хранится в Windows и обновляется автоматически.
 
@@ -59,11 +60,11 @@ Discord отдаёт состояние микрофона только прил
 
 ### Если авторизация в Discord не проходит
 
-**«Нет доступа… Discord 5000: OAuth2 Error» после нажатия «Authorise».** Окно подтверждения Discord показывает любому аккаунту. А право `rpc.voice.read` он проверяет уже после нажатия кнопки и выдаёт его только **владельцу приложения и его тестерам**. Проверьте:
+**«Нет доступа… Discord 5000: OAuth2 Error» после нажатия «Authorise».** Окно подтверждения Discord показывает любому аккаунту. А право `rpc.voice.read` он проверяет уже после нажатия кнопки и выдаёт его только **владельцу приложения и его тестерам**. Что делать:
 
-1. **Тот ли аккаунт открыт в программе Discord.** Текст ошибки называет аккаунт, который сейчас открыт в Discord. Приложение в Developer Portal должно быть создано **этим же** аккаунтом. Частая ошибка: в браузере вход выполнен в другой аккаунт, а не тот, что в программе.
-2. **Либо добавьте аккаунт в тестеры.** Developer Portal → ваше приложение → **App Testers** → добавьте аккаунт и **примите приглашение** (оно придёт в Discord или на почту).
-3. **Приложение создано внутри Team?** Тогда добавьте себя в App Testers, как в пункте 2.
+1. **Добавьте свой же аккаунт в App Testers.** Developer Portal → ваше приложение → **App Testers** → добавьте аккаунт, которым вошли в программу Discord, и **подтвердите приглашение** из письма на почте. Это помогает, даже если вы владелец приложения и в Discord, и в Developer Portal открыт один и тот же аккаунт: на практике Discord иногда не выдаёт доступ владельцу, пока тот не добавлен в тестеры. Официально Discord это не объясняет.
+2. **Проверьте аккаунт.** Текст ошибки называет аккаунт, который сейчас открыт в программе Discord. Приложение должно быть создано этим же аккаунтом, или этот аккаунт должен быть в App Testers. Частая ошибка: в браузере вход выполнен в другой аккаунт, а не тот, что в программе.
+3. **Приложение создано внутри Team?** Тогда тоже добавьте себя в App Testers, как в пункте 1.
 4. После исправления нажмите в Mic HUD **«Авторизовать в Discord»** ещё раз.
 
 Точный ответ Discord виден на вкладке **Диагностика** и в логе: **Диагностика → Открыть папку логов**, строка `AUTHORIZE не удался`.
@@ -272,7 +273,7 @@ Uses only official mechanisms: the local Discord RPC with OAuth2 and OBS WebSock
 
 1. Download `obs-discord-mic-hud-…-windows-x64.exe` from [**Releases**](https://github.com/tankionline2005/obs-discord-mic-hud/releases/latest) and run it. No installation is needed. If SmartScreen warns about an unknown app, click **More info → Run anyway** (the exe is not code-signed).
 2. **OBS** (28+): *Tools → WebSocket Server Settings* → enable the server → *Show Connect Info* → copy the password. Paste it on the **OBS** tab in Mic HUD settings and click **Save**.
-3. **Discord**: create your own application at the [Discord Developer Portal](https://discord.com/developers/applications) (*New Application*). Under **OAuth2**, copy the **Client ID**, click **Reset Secret** and copy the **Client Secret**, and add `http://localhost` to **Redirects**. In Mic HUD → **Discord** tab, paste both, then click **Authorize in Discord** and confirm in the Discord popup.
+3. **Discord**: create your own application at the [Discord Developer Portal](https://discord.com/developers/applications) (*New Application*). Under **OAuth2**, copy the **Client ID**, click **Reset Secret** and copy the **Client Secret**, and add `http://localhost` to **Redirects**. Then open **App Testers**, add **your own account** and confirm the invite from the email: it looks redundant for the owner, but without it Discord sometimes refuses voice access. In Mic HUD → **Discord** tab, paste both, then click **Authorize in Discord** and confirm in the Discord popup.
 
 To switch the interface language, go to settings → *General* → *Language*.
 
@@ -285,7 +286,7 @@ No admin rights are needed. Discord is reached only through the local IPC pipe, 
 ### Known limitations
 
 - Discord grants `rpc.voice.read` only to the application owner and up to 50 testers, so each user needs their own Discord application. Discord RPC is officially a "private beta" and may change; the Discord source sits behind a replaceable `StatusSource` adapter.
-- **“Discord 5000: OAuth2 Error” after clicking “Authorise”**: the account logged into the Discord app must be the owner of the application (or an accepted App Tester). The error message names the current account.
+- **“Discord 5000: OAuth2 Error” after clicking “Authorise”**: add your own account to Developer Portal → App Testers and confirm the email invite, then authorize again. This helps even when you own the application and use the same account everywhere: Discord sometimes refuses the owner until they are a tester. Also make sure the account logged into the Discord app (named in the error message) is the owner or an accepted tester.
 - In PTT mode the overlay can't tell whether the key is held, so PTT is always shown in yellow.
 - Exclusive fullscreen games hide regular windows; use borderless windowed mode.
 - Capture exclusion requires Windows 10 2004+.

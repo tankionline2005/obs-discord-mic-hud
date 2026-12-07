@@ -26,7 +26,6 @@ pub fn hwnd_of(frame: &eframe::Frame) -> Option<HWND> {
     }
 }
 
-/// Прямоугольник окна в физических пикселях: (x, y, ширина, высота).
 /// Позиция курсора в физических пикселях экрана.
 pub fn cursor_pos() -> Option<(i32, i32)> {
     let mut p = POINT::default();
@@ -34,6 +33,7 @@ pub fn cursor_pos() -> Option<(i32, i32)> {
     Some((p.x, p.y))
 }
 
+/// Прямоугольник окна в физических пикселях: (x, y, ширина, высота).
 pub fn window_rect(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
     let mut r = RECT::default();
     unsafe { GetWindowRect(hwnd, &mut r) }.ok()?;

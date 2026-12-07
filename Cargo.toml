@@ -10,6 +10,8 @@ repository = "https://github.com/tankionline2005/obs-discord-mic-hud"
 anyhow = "1.0.105"
 eframe = { version = "0.38.0", default-features = false, features = ["glow", "default_fonts", "links", "clipboard"] }
 egui = "0.38"
+# Та же версия, что у eframe: нужна только для отключения 1px-хака тени окна без рамки.
+winit = "0.30"
 futures-util = "0.3.34"
 png = "0.18.1"
 obws = { version = "0.15.0", features = ["events"] }

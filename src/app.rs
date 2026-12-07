@@ -435,6 +435,12 @@ impl eframe::App for App {
         }
         if let (false, Some(h)) = (self.positioned, self.hwnd) {
             self.positioned = true;
+            // egui-winit всегда включает «тень окна без рамки», а winit для неё сдвигает
+            // клиентскую область на 1px вниз — сверху оверлея видна полоска. Тень не нужна.
+            if let Some(w) = frame.winit_window() {
+                use winit::platform::windows::WindowExtWindows as _;
+                w.set_undecorated_shadow(false);
+            }
             win::apply_overlay_styles(h);
             match self.config.overlay.position {
                 Some([x, y]) => win::move_window(h, x, y),

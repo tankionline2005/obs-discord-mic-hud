@@ -25,7 +25,9 @@ jobs:
         run: |
           $name = "obs-discord-mic-hud-${{ github.ref_name }}-windows-x64.exe"
           Copy-Item target/release/obs-discord-mic-hud.exe $name
-          (Get-FileHash $name -Algorithm SHA256).Hash.ToLower() + "  " + $name | Out-File -Encoding ascii "$name.sha256"
+          # LF и без BOM — чтобы `sha256sum -c` работал и в Git Bash / Linux.
+          $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$PWD/$name.sha256", "$hash  $name`n")
           "ASSET=$name" >> $env:GITHUB_ENV
       - name: Upload artifact
         uses: actions/upload-artifact@v4

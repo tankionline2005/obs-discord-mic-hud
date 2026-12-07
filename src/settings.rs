@@ -150,6 +150,11 @@ fn overlay(ui: &mut egui::Ui, t: &Strings, cfg: &mut Config, actions: &mut Vec<A
     ui.checkbox(&mut o.show_discord, t.show_discord);
     ui.checkbox(&mut o.show_obs, t.show_obs);
     ui.checkbox(&mut o.show_summary, t.show_summary);
+    ui.checkbox(&mut o.show_status_text, t.show_status_text);
+    ui.checkbox(&mut o.click_to_toggle, t.click_to_toggle);
+    if o.click_to_toggle {
+        ui.label(RichText::new(t.click_to_toggle_hint).weak());
+    }
     ui.checkbox(&mut o.always_on_top, t.always_on_top);
     ui.checkbox(&mut o.click_through, t.click_through)
         .on_hover_text(t.click_through_hint);

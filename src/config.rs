@@ -30,6 +30,11 @@ pub struct OverlayConfig {
     pub show_discord: bool,
     pub show_obs: bool,
     pub show_summary: bool,
+    /// Текст состояния рядом со значком («Микрофон ВКЛ»). Без него оверлей минималистичнее.
+    pub show_status_text: bool,
+    /// Клик по значку микрофона переключает мут в соответствующем приложении.
+    /// Для Discord требует scope `rpc.voice.write` (запрашивается, только когда включено).
+    pub click_to_toggle: bool,
     /// Временно скрыт (через трей).
     pub hidden: bool,
     pub always_on_top: bool,
@@ -102,6 +107,8 @@ impl Default for OverlayConfig {
             show_discord: true,
             show_obs: true,
             show_summary: true,
+            show_status_text: true,
+            click_to_toggle: true,
             hidden: false,
             always_on_top: true,
             click_through: false,

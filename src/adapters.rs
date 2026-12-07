@@ -36,6 +36,8 @@ pub struct Report {
     pub activity: Option<String>,
     /// Только OBS: список аудиоисточников.
     pub inputs: Vec<ObsInput>,
+    /// Короткое сообщение для оверлея (например, почему не удалось переключить мут) и когда оно появилось.
+    pub notice: Option<(String, std::time::Instant)>,
 }
 
 impl Default for Report {
@@ -47,6 +49,7 @@ impl Default for Report {
             last_error: None,
             activity: None,
             inputs: Vec::new(),
+            notice: None,
         }
     }
 }

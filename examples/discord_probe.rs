@@ -221,12 +221,12 @@ async fn authenticate(client: &RpcClient, client_id: &str, secret: &str) -> Resu
 }
 
 async fn authorize(client: &RpcClient, client_id: &str, secret: &str) -> Result<TokenSet> {
-    println!("    Отправляю AUTHORIZE (scope: {:?}).", oauth::SCOPES);
+    println!("    Отправляю AUTHORIZE (scope: {:?}).", oauth::scopes(false));
     println!("    >>> Переключитесь в Discord и нажмите «Авторизовать» в появившемся окне. <<<");
     let res = client
         .request(
             "AUTHORIZE",
-            json!({ "client_id": client_id, "scopes": oauth::SCOPES }),
+            json!({ "client_id": client_id, "scopes": oauth::scopes(false) }),
             None,
             Duration::from_secs(300),
         )

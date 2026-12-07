@@ -1,6 +1,7 @@
 //! Главный объект приложения: менеджер состояния, окно оверлея, трей, настройки.
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use egui::{Vec2, ViewportCommand, ViewportId, WindowLevel};
@@ -12,9 +13,9 @@ use crate::config::Config;
 use crate::discord::adapter::{DiscordAdapter, DiscordCommand};
 use crate::i18n::tr;
 use crate::obs::adapter::{ObsAdapter, ObsCommand};
-use crate::overlay::{self, Row, View};
+use crate::overlay::{self, Row, Source, View};
 use crate::settings::{self, Action, SettingsUi};
-use crate::state::{Summary, Transmit, is_conflict, summarize};
+use crate::state::{SourceState, Summary, Transmit, is_conflict, summarize};
 use crate::tray::{Tray, TrayAction};
 use crate::win;
 
@@ -44,6 +45,7 @@ pub struct App {
     last_housekeeping: Instant,
     last_topmost: Instant,
     frames: (u32, Instant),
+    hover: HoverWatch,
     #[cfg(debug_assertions)]
     shooter: crate::debug_shot::Shooter,
 }
@@ -95,6 +97,7 @@ impl App {
             last_housekeeping: Instant::now(),
             last_topmost: Instant::now(),
             frames: (0, Instant::now()),
+            hover: HoverWatch::start(cc.egui_ctx.clone()),
             #[cfg(debug_assertions)]
             shooter: crate::debug_shot::Shooter::new(),
         };
@@ -169,20 +172,28 @@ impl App {
             self.logos.discord.as_ref().map(|t| t.id()),
             self.logos.obs.as_ref().map(|t| t.id()),
         ];
-        for ((name, r, show), logo) in [("Discord", d, ov.show_discord), ("OBS", o, ov.show_obs)]
-            .into_iter()
-            .zip(logos)
+        for ((source, name, r, show), logo) in [
+            (Source::Discord, "Discord", d, ov.show_discord),
+            (Source::Obs, "OBS", o, ov.show_obs),
+        ]
+        .into_iter()
+        .zip(logos)
         {
             let (text, color, glyph, dim) = overlay::describe(&r.state, t, colors, lt);
             tooltip.push_str(&format!("\n{name}: {text}"));
             if show {
+                // Сообщение (например, «нужна авторизация») на несколько секунд заменяет текст состояния.
+                let notice = r.notice.as_ref().filter(|(_, at)| at.elapsed() < NOTICE_TIME);
                 rows.push(Row {
+                    source,
                     name,
                     logo,
-                    text,
+                    text: notice.map_or(text, |(n, _)| n.clone()),
                     color,
                     glyph,
                     dim,
+                    clickable: ov.click_to_toggle && matches!(r.state, SourceState::Live(_) | SourceState::NoVoice(_)),
+                    notice: notice.is_some(),
                 });
             }
         }
@@ -208,6 +219,7 @@ impl App {
             View {
                 rows,
                 summary: summary_row,
+                show_text: ov.show_status_text,
                 alert,
             },
             summary,
@@ -256,7 +268,8 @@ impl App {
     fn apply_window(&mut self, ctx: &egui::Context) {
         let ov = &self.config.overlay;
         let on_top = ov.always_on_top;
-        let passthrough = self.click_through();
+        // В сквозном режиме окно ловит клики, только пока курсор над значком микрофона.
+        let passthrough = self.click_through() && !self.hover.hovering.load(Ordering::Relaxed);
         let protected = ov.exclude_from_capture;
         if self.applied.on_top != Some(on_top) {
             let level = if on_top {
@@ -331,6 +344,50 @@ impl App {
         if close {
             self.settings_open = false;
             self.save_now();
+        }
+    }
+}
+
+/// Сколько показывать сообщение вместо состояния.
+const NOTICE_TIME: Duration = Duration::from_secs(5);
+
+/// Следит, находится ли курсор над значком микрофона, когда окно сквозное
+/// (сквозное окно не получает событий мыши, поэтому курсор опрашивается отдельно).
+struct HoverWatch {
+    /// Прямоугольники значков на экране: [left, top, right, bottom]. Пусто — не следить.
+    rects: Arc<Mutex<Vec<[i32; 4]>>>,
+    hovering: Arc<AtomicBool>,
+}
+
+impl HoverWatch {
+    fn start(ctx: egui::Context) -> Self {
+        let rects: Arc<Mutex<Vec<[i32; 4]>>> = Arc::default();
+        let hovering = Arc::new(AtomicBool::new(false));
+        let (r, h) = (rects.clone(), hovering.clone());
+        let spawned = std::thread::Builder::new().name("mic-hud-hover".into()).spawn(move || {
+            loop {
+                std::thread::sleep(Duration::from_millis(40));
+                let now = {
+                    let rects = r.lock().unwrap_or_else(|e| e.into_inner());
+                    !rects.is_empty()
+                        && win::cursor_pos()
+                            .is_some_and(|(x, y)| rects.iter().any(|q| x >= q[0] && x < q[2] && y >= q[1] && y < q[3]))
+                };
+                if h.swap(now, Ordering::Relaxed) != now {
+                    ctx.request_repaint();
+                }
+            }
+        });
+        if let Err(e) = spawned {
+            tracing::error!("не удалось запустить слежение за курсором: {e}");
+        }
+        Self { rects, hovering }
+    }
+
+    fn set_rects(&self, new: Vec<[i32; 4]>) {
+        let mut r = self.rects.lock().unwrap_or_else(|e| e.into_inner());
+        if *r != new {
+            *r = new;
         }
     }
 }
@@ -414,6 +471,7 @@ impl eframe::App for App {
         let ov = self.config.overlay.clone();
         if ov.hidden {
             self.set_size(&ctx, Vec2::new(1.0, 1.0));
+            self.hover.set_rects(Vec::new());
         } else {
             let time = ctx.input(|i| i.time);
             let resp = overlay::show(
@@ -423,6 +481,7 @@ impl eframe::App for App {
                 &ov.colors,
                 ov.background_opacity,
                 !self.click_through(),
+                !self.click_through() || self.hover.hovering.load(Ordering::Relaxed),
                 time,
             );
             self.set_size(&ctx, resp.size);
@@ -431,6 +490,33 @@ impl eframe::App for App {
             }
             if let Some(s) = resp.new_scale {
                 self.config.overlay.scale = s;
+            }
+            match resp.clicked {
+                Some(Source::Discord) => self.discord.send(DiscordCommand::ToggleMute),
+                Some(Source::Obs) => self.obs.send(ObsCommand::ToggleMute),
+                None => {}
+            }
+            // Для сквозного режима: где на экране значки (в физических пикселях).
+            let screen_rects = match (self.click_through(), self.hwnd.and_then(win::window_rect)) {
+                (true, Some((x, y, _, _))) => {
+                    let ppp = ctx.pixels_per_point();
+                    resp.icon_rects
+                        .iter()
+                        .map(|r| {
+                            [
+                                x + (r.min.x * ppp).floor() as i32,
+                                y + (r.min.y * ppp).floor() as i32,
+                                x + (r.max.x * ppp).ceil() as i32,
+                                y + (r.max.y * ppp).ceil() as i32,
+                            ]
+                        })
+                        .collect()
+                }
+                _ => Vec::new(),
+            };
+            self.hover.set_rects(screen_rects);
+            if view.rows.iter().any(|r| r.notice) {
+                ctx.request_repaint_after(Duration::from_millis(250));
             }
             if view.alert.is_some_and(|(_, pulse)| pulse) {
                 ctx.request_repaint_after(Duration::from_millis(50));

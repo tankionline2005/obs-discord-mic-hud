@@ -21,6 +21,8 @@ pub enum ObsCommand {
     Reconnect,
     /// Перечитать список источников.
     RefreshInputs,
+    /// Переключить мут выбранного источника (клик по значку в оверлее).
+    ToggleMute,
 }
 
 pub struct ObsAdapter;
@@ -61,6 +63,8 @@ impl StatusSource for ObsAdapter {
             loop {
                 match wait(&mut io, delay).await {
                     Wake::Shutdown => return,
+                    // Нет соединения — переключать нечего.
+                    Wake::Command(ObsCommand::ToggleMute) => {}
                     Wake::Command(_) => {
                         backoff.reset();
                         break;
@@ -226,6 +230,25 @@ async fn session(io: &mut AdapterIo<ObsCommand>, backoff: &mut Backoff) -> End {
             }
             w = wait(io, None) => match w {
                 Wake::Command(ObsCommand::Reconnect) => return End::Restart,
+                Wake::Command(ObsCommand::ToggleMute) => {
+                    if let Some(uuid) = tracker.uuid() {
+                        match timed(client.inputs().toggle_mute(InputId::Uuid(uuid))).await {
+                            Ok(muted) => tracing::info!("OBS: мут переключён пользователем (muted={muted})"),
+                            Err(e) => {
+                                tracing::warn!("OBS: не удалось переключить мут: {e}");
+                                let msg = format!("{}: {e}", t.toggle_failed);
+                                io.update(|r| {
+                                    r.last_error = Some(msg.clone());
+                                    r.notice = Some((msg, std::time::Instant::now()));
+                                });
+                            }
+                        }
+                        if tracker.poll(&client, io, t).await.is_err() {
+                            mark_lost(io);
+                            return End::Retry;
+                        }
+                    }
+                }
                 Wake::Command(ObsCommand::RefreshInputs) => {
                     if tracker.reload(&client, io, &cur_obs_cfg, t).await.is_err() {
                         mark_lost(io);

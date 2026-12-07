@@ -16,7 +16,15 @@ pub enum Glyph {
     Unknown,
 }
 
+/// Чей это значок (куда отправлять клик).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    Discord,
+    Obs,
+}
+
 pub struct Row {
+    pub source: Source,
     pub name: &'static str,
     /// Логотип приложения; если не загрузился — вместо него пишется `name`.
     pub logo: Option<egui::TextureId>,
@@ -25,11 +33,17 @@ pub struct Row {
     pub glyph: Glyph,
     /// Приглушённо (например, Discord вне голосового канала).
     pub dim: bool,
+    /// Клик по значку переключает мут.
+    pub clickable: bool,
+    /// `text` — временное сообщение (например, ошибка переключения).
+    pub notice: bool,
 }
 
 pub struct View {
     pub rows: Vec<Row>,
     pub summary: Option<(String, Color32)>,
+    /// Показывать текст состояния рядом со значком.
+    pub show_text: bool,
     /// Рамка, привлекающая внимание: цвет и мигание.
     pub alert: Option<(Color32, bool)>,
 }
@@ -109,9 +123,15 @@ pub struct Response {
     pub start_drag: bool,
     /// Новый масштаб, если пользователь тянет за угол.
     pub new_scale: Option<f32>,
+    /// По какому значку кликнули.
+    pub clicked: Option<Source>,
+    /// Области кликабельных значков (в точках, от левого верхнего угла окна).
+    pub icon_rects: Vec<Rect>,
 }
 
 /// Нарисовать оверлей в `ui`. `edit` — режим перемещения (не сквозной).
+/// `pointer_valid` — можно ли верить положению курсора (в сквозном режиме окно не узнаёт, что курсор ушёл).
+#[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut egui::Ui,
     view: &View,
@@ -119,6 +139,7 @@ pub fn show(
     colors: &Colors,
     bg_opacity: f32,
     edit: bool,
+    pointer_valid: bool,
     time: f64,
 ) -> Response {
     let s = scale;
@@ -154,9 +175,10 @@ pub fn show(
     let text_w = view
         .rows
         .iter()
-        .map(|r| measure(&r.text, &text_font))
+        .filter(|r| view.show_text || r.forced_text())
+        .map(|r| measure(&r.text, &text_font) + gap)
         .fold(0.0, f32::max);
-    let mut width = pad * 2.0 + icon_d + gap + name_w + gap + text_w;
+    let mut width = pad * 2.0 + icon_d + gap + name_w + text_w;
     let sum_h = if view.summary.is_some() { 22.0 * s } else { 0.0 };
     if let Some((text, _)) = &view.summary {
         width = width.max(pad * 2.0 + measure(text, &sum_font) + 8.0 * s);
@@ -196,11 +218,29 @@ pub fn show(
         );
     }
 
+    // --- Взаимодействие с окном (только в режиме редактирования) ---
+    // Регистрируется до значков, чтобы клик по значку достался значку, а перетаскивание — окну.
+    let body = edit.then(|| ui.interact(rect, ui.scope_id().with("body"), Sense::click_and_drag()));
+
     // --- Строки ---
+    let mut clicked = None;
+    let mut icon_rects = Vec::new();
     let mut y = pad;
     for row in &view.rows {
         let alpha = if row.dim { 0.55 } else { 1.0 };
         let center = pos2(pad + icon_d / 2.0, y + row_h / 2.0);
+        if row.clickable {
+            let hit = Rect::from_center_size(center, Vec2::splat(icon_d + 4.0 * s));
+            icon_rects.push(hit);
+            let resp = ui.interact(hit, ui.scope_id().with(("icon", row.name)), Sense::click());
+            if resp.hovered() && pointer_valid {
+                painter.circle_stroke(center, icon_d / 2.0 + 2.0 * s, Stroke::new(1.5 * s, text_col));
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if resp.clicked() && pointer_valid {
+                clicked = Some(row.source);
+            }
+        }
         draw_mic_icon(
             painter,
             center,
@@ -225,13 +265,15 @@ pub fn show(
                 );
             }
         }
-        painter.text(
-            pos2(name_x + name_w + gap, center.y),
-            Align2::LEFT_CENTER,
-            &row.text,
-            text_font.clone(),
-            lighten(row.color).gamma_multiply(alpha),
-        );
+        if view.show_text || row.forced_text() {
+            painter.text(
+                pos2(name_x + name_w + gap, center.y),
+                Align2::LEFT_CENTER,
+                &row.text,
+                text_font.clone(),
+                lighten(row.color).gamma_multiply(alpha),
+            );
+        }
         y += row_h;
     }
     if let Some((text, color)) = &view.summary {
@@ -240,12 +282,11 @@ pub fn show(
         painter.text(r.center(), Align2::CENTER_CENTER, text, sum_font, lighten(*color));
     }
 
-    // --- Взаимодействие (только в режиме редактирования) ---
+    // --- Перетаскивание и масштаб (только в режиме редактирования) ---
     let mut start_drag = false;
     let mut new_scale = None;
-    if edit {
+    if let Some(body) = body {
         let grip = Rect::from_min_max(rect.max - vec2(14.0, 14.0), rect.max);
-        let body = ui.interact(rect, ui.scope_id().with("body"), Sense::click_and_drag());
         let grip_resp = ui.interact(grip, ui.scope_id().with("grip"), Sense::drag());
         for i in 0..3 {
             let o = 4.0 + i as f32 * 3.5;
@@ -266,7 +307,7 @@ pub fn show(
         }
         if grip_resp.hovered() || grip_resp.dragged() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe);
-        } else if body.hovered() {
+        } else if body.hovered() && clicked.is_none() && !icon_rects.iter().any(|r| ui.rect_contains_pointer(*r)) {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
     }
@@ -275,6 +316,15 @@ pub fn show(
         size,
         start_drag,
         new_scale,
+        clicked,
+        icon_rects,
+    }
+}
+
+impl Row {
+    /// Текст показывается даже в минималистичном режиме: это сообщение, а не состояние.
+    fn forced_text(&self) -> bool {
+        self.notice
     }
 }
 

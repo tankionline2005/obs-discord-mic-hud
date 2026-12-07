@@ -18,6 +18,8 @@ pub enum DiscordCommand {
     Logout,
     /// Переподключиться (и проверить соединение).
     Reconnect,
+    /// Переключить мут (клик по значку в оверлее). Нужен scope `rpc.voice.write`.
+    ToggleMute,
 }
 
 pub struct DiscordAdapter;
@@ -81,6 +83,8 @@ impl StatusSource for DiscordAdapter {
                         backoff.reset();
                         break;
                     }
+                    // Нет соединения — переключать нечего.
+                    Wake::Command(DiscordCommand::ToggleMute) => {}
                     Wake::Timer => break,
                     Wake::ConfigChanged => {
                         // Пересоздаём сессию только при изменении настроек Discord.
@@ -137,6 +141,7 @@ async fn session(io: &mut AdapterIo<DiscordCommand>, backoff: &mut Backoff, pend
     // --- Авторизация ---
     // Явный запрос авторизации заменяет старый токен (например, если не хватало прав).
     let mut token = if *pending_authorize { None } else { load_token() };
+    let can_write;
     loop {
         if token.is_none() && *pending_authorize {
             *pending_authorize = false;
@@ -165,7 +170,7 @@ async fn session(io: &mut AdapterIo<DiscordCommand>, backoff: &mut Backoff, pend
                     w = wait(io, None) => match w {
                         Wake::Command(DiscordCommand::Authorize) => { *pending_authorize = true; break }
                         Wake::Command(DiscordCommand::Reconnect) => return End::Restart,
-                        Wake::Command(DiscordCommand::Logout) | Wake::Timer => {}
+                        Wake::Command(DiscordCommand::Logout | DiscordCommand::ToggleMute) | Wake::Timer => {}
                         Wake::ConfigChanged => if io.cfg().discord != cfg.discord { return End::Restart },
                         Wake::Shutdown => return End::Shutdown,
                     }
@@ -204,6 +209,9 @@ async fn session(io: &mut AdapterIo<DiscordCommand>, backoff: &mut Backoff, pend
                     });
                     return End::WaitUser;
                 }
+                can_write = auth["scopes"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|s| s == "rpc.voice.write"));
                 break;
             }
             Err(RpcError::Api { code, message }) => {
@@ -287,6 +295,33 @@ async fn session(io: &mut AdapterIo<DiscordCommand>, backoff: &mut Backoff, pend
                     let _ = secrets::delete(keys::DISCORD_TOKEN);
                     return End::Restart;
                 }
+                Wake::Command(DiscordCommand::ToggleMute) => {
+                    if !can_write {
+                        notice(io, t.discord_need_write.to_string());
+                        continue;
+                    }
+                    // Как в самом Discord: снятие мута при «отключённом звуке» включает и звук.
+                    let args = if voice.self_deaf {
+                        json!({ "deaf": false, "mute": false })
+                    } else {
+                        json!({ "mute": !voice.self_mute })
+                    };
+                    match client.request("SET_VOICE_SETTINGS", args, None, REQ_TIMEOUT).await {
+                        Ok(v) => {
+                            tracing::info!("Discord: мут переключён пользователем");
+                            voice.apply_settings(&v);
+                            publish(io, &voice, t);
+                        }
+                        Err(e @ (RpcError::Io(_) | RpcError::Closed { .. })) => {
+                            io.update(|r| r.last_error = Some(format!("SET_VOICE_SETTINGS: {e}")));
+                            return lost_or_retry(io);
+                        }
+                        Err(e) => {
+                            tracing::warn!("Discord: SET_VOICE_SETTINGS: {e}");
+                            notice(io, format!("{}: {e}", t.toggle_failed));
+                        }
+                    }
+                }
                 Wake::Command(DiscordCommand::Authorize) | Wake::Timer => {}
                 Wake::ConfigChanged => {
                     let new = io.cfg();
@@ -314,6 +349,14 @@ fn lost_or_retry(io: &AdapterIo<DiscordCommand>) -> End {
     }
     io.update(|r| r.activity = None);
     End::Retry
+}
+
+/// Короткое сообщение в оверлее (и в диагностике).
+fn notice(io: &AdapterIo<DiscordCommand>, msg: String) {
+    io.update(|r| {
+        r.last_error = Some(msg.clone());
+        r.notice = Some((msg, std::time::Instant::now()));
+    });
 }
 
 fn fail(io: &AdapterIo<DiscordCommand>, state: SourceState, e: &RpcError) {
@@ -345,11 +388,12 @@ async fn authorize(
         _ => return Err(AuthErr::Fatal(t.discord_need_secret.into())),
     };
     io.update(|r| r.activity = Some(t.discord_wait_approve.into()));
-    tracing::info!("Discord: запрос AUTHORIZE (scope: {:?})", oauth::SCOPES);
+    let scopes = oauth::scopes(io.cfg().overlay.click_to_toggle);
+    tracing::info!("Discord: запрос AUTHORIZE (scope: {scopes:?})");
     let res = client
         .request(
             "AUTHORIZE",
-            json!({ "client_id": client_id, "scopes": oauth::SCOPES }),
+            json!({ "client_id": client_id, "scopes": scopes }),
             None,
             Duration::from_secs(300),
         )

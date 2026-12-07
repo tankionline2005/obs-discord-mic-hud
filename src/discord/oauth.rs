@@ -13,7 +13,14 @@ const TOKEN_URL: &str = "https://discord.com/api/v10/oauth2/token";
 
 /// Минимально необходимые scope: `rpc` (доступ к локальному RPC)
 /// и `rpc.voice.read` (чтение голосовых настроек и состояния).
-pub const SCOPES: &[&str] = &["rpc", "rpc.voice.read"];
+/// `rpc.voice.write` (переключение мута) — только если включено «переключать кликом».
+pub fn scopes(write: bool) -> Vec<&'static str> {
+    let mut s = vec!["rpc", "rpc.voice.read"];
+    if write {
+        s.push("rpc.voice.write");
+    }
+    s
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct TokenSet {

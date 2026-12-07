@@ -80,6 +80,10 @@ Discord отдаёт состояние микрофона только прил
 
 **Перемещение и размер.** Пока сквозной режим выключен, оверлей можно перетаскивать мышью, а потянув за правый нижний угол — менять размер. Когда расположили, включите **сквозной режим**: оверлей перестанет перехватывать клики, и игра будет получать их как обычно.
 
+**Мут кликом.** Клик по круглому значку микрофона в строке Discord или OBS включает или выключает микрофон в этом приложении. Это работает и в сквозном режиме: окно ловит клик, только когда курсор над значком, а всё остальное по-прежнему проходит насквозь. Для Discord нужно дополнительное право `rpc.voice.write`: если вы авторизовались в версии до 0.1.2, нажмите «Авторизовать в Discord» ещё раз, иначе при клике оверлей подскажет это сам. Функцию можно выключить в настройках («Включать/выключать микрофон кликом по значку»), тогда это право не запрашивается.
+
+**Минималистичный вид.** Снимите галочки «Показывать текст состояния» и «Показывать итоговую строку»: останутся только цветные значки и логотипы.
+
 Положение, размер и все настройки сохраняются между запусками. Если монитор отключили или сменили разрешение и оверлей оказался за пределами экрана, он сам вернётся на основной монитор.
 
 ### Настройки
@@ -87,7 +91,7 @@ Discord отдаёт состояние микрофона только прил
 | Вкладка | Что можно настроить |
 |---|---|
 | **Общие** | язык (русский / English), запуск вместе с Windows, частота проверки соединения, через сколько секунд после обрыва показывать «Недоступно» |
-| **Оверлей** | показывать или скрыть оверлей и строки Discord / OBS / итог, поверх всех окон, сквозное окно, **скрытие из захвата экрана**, подсветка конфликта, размер, прозрачность, цвета |
+| **Оверлей** | показывать или скрыть оверлей и строки Discord / OBS / итог, текст состояния, мут кликом по значку, поверх всех окон, сквозное окно, **скрытие из захвата экрана**, подсветка конфликта, размер, прозрачность, цвета |
 | **Discord** | вкл/выкл, Client ID, Client Secret, авторизация, сброс авторизации, проверка подключения, автопереподключение |
 | **OBS** | вкл/выкл, адрес и порт, пароль, версия протокола, выбор источника, проверка подключения, автопереподключение |
 | **Диагностика** | подробное состояние подключений, версии, последние ошибки, папки логов и настроек |
@@ -127,7 +131,7 @@ Discord отдаёт состояние микрофона только прил
 ## Разрешения и приватность
 
 - **Права администратора не нужны.**
-- **Discord:** только локальное подключение к клиенту Discord через `\\.\pipe\discord-ipc-N`. Запрашиваются минимальные OAuth2-права: `rpc` (подключение к локальному RPC) и `rpc.voice.read` (только чтение голосовых настроек и состояния). Изменять что-либо в Discord приложение не может.
+- **Discord:** только локальное подключение к клиенту Discord через `\\.\pipe\discord-ipc-N`. Запрашиваются минимальные OAuth2-права: `rpc` (подключение к локальному RPC), `rpc.voice.read` (чтение голосовых настроек и состояния) и, только если включён мут кликом, `rpc.voice.write` (им программа меняет лишь «микрофон выкл/вкл» и «звук выкл/вкл» по вашему клику). Ничего другого в Discord программа не меняет.
 - **Сетевые запросы наружу:** только к `https://discord.com/api/oauth2/token`, официальному адресу Discord. Он нужен, чтобы обменять код авторизации на токен (после нажатия «Авторизовать») и обновлять токен примерно раз в неделю. Больше никуда данные не отправляются.
 - **OBS:** только WebSocket-подключение к адресу из настроек (по умолчанию `127.0.0.1:4455`).
 - **Секреты** (Client Secret, токены Discord, пароль OBS) хранятся в **Диспетчере учётных данных Windows** (зашифрованы системой и привязаны к вашей учётной записи). В файл настроек, логи и диагностику они не попадают. Посмотреть или удалить их можно в «Панель управления → Диспетчер учётных данных → Учётные данные Windows», записи начинаются с `obs-discord-mic-hud/`.
@@ -174,7 +178,11 @@ Discord отдаёт состояние микрофона только прил
 | 17 | Закрыть и снова открыть Discord | «Не запущен» → снова актуальное состояние без перезапуска Mic HUD |
 | 18 | Перевести ПК в сон и разбудить | через несколько секунд оба состояния снова актуальны |
 | 19 | Начать запись в OBS с «Захватом экрана» | оверлея нет в записи (если включено скрытие из захвата) |
-| 20 | Включить сквозной режим и кликнуть по оверлею | клик проходит в окно под ним |
+| 20 | Включить сквозной режим и кликнуть по оверлею мимо значков | клик проходит в окно под ним |
+| 20a | Кликнуть по значку Discord (в обычном и в сквозном режиме) | мут в Discord переключился, оверлей обновился |
+| 20b | Кликнуть по значку OBS | мут источника в микшере OBS переключился |
+| 20c | Кликнуть по значку Discord со старой авторизацией (без `rpc.voice.write`) | в строке Discord подсказка «нажмите Авторизовать» |
+| 20d | Снять «Показывать текст состояния» | остались только значки и логотипы, окно стало уже |
 | 21 | Перетащить оверлей и изменить размер, перезапустить | положение и размер сохранились |
 | 22 | Отключить монитор, на котором был оверлей | оверлей переместился на основной монитор |
 | 23 | Отозвать доступ: Discord → Настройки → Авторизованные приложения | Discord: «Нужна авторизация» после переподключения |
@@ -279,9 +287,13 @@ To switch the interface language, go to settings → *General* → *Language*.
 
 Tray icon: left click opens settings. The right-click menu lets you show or hide the overlay, toggle click-through mode, open settings or exit. While click-through is off you can drag the overlay and resize it from the bottom-right corner.
 
+**Click to mute.** Click the round mic icon in the Discord or OBS row to mute or unmute that app. This also works in click-through mode: the window catches the click only while the cursor is over an icon. Discord needs the extra `rpc.voice.write` permission, so if you authorized before v0.1.2, click **Authorize in Discord** again (the overlay tells you if needed). Turn the feature off in settings and that permission is not requested.
+
+**Minimal look.** Untick *Show status text* and *Show summary line* to keep just the coloured icons and logos.
+
 ### Permissions & privacy
 
-No admin rights are needed. Discord is reached only through the local IPC pipe, with OAuth2 scopes `rpc` and `rpc.voice.read` (read-only). The only outgoing internet request goes to `https://discord.com/api/oauth2/token`, to exchange and refresh the token. Secrets are stored in Windows Credential Manager and are never written to the settings file or logs. Settings live in `%APPDATA%\obs-discord-mic-hud\`.
+No admin rights are needed. Discord is reached only through the local IPC pipe, with OAuth2 scopes `rpc` and `rpc.voice.read`, plus `rpc.voice.write` only when click-to-mute is enabled (used solely to toggle mute/deafen on your click). The only outgoing internet request goes to `https://discord.com/api/oauth2/token`, to exchange and refresh the token. Secrets are stored in Windows Credential Manager and are never written to the settings file or logs. Settings live in `%APPDATA%\obs-discord-mic-hud\`.
 
 ### Known limitations
 

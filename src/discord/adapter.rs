@@ -358,11 +358,25 @@ async fn authorize(
         Ok(v) => v["code"].as_str().unwrap_or_default().to_string(),
         Err(RpcError::Io(_)) | Err(RpcError::Closed { .. }) => return Err(AuthErr::Closed),
         Err(e) => {
-            let msg = match e.hint() {
-                Some(h) => format!("{}: {h}", t.discord_denied),
-                None => format!("{}: {e}", t.discord_denied),
-            };
             tracing::warn!("Discord: AUTHORIZE не удался: {e}");
+            // Всегда показываем исходный ответ Discord — по нему видна настоящая причина.
+            let detail = match &e {
+                RpcError::Api { code, message } => format!("Discord {code}: {message}"),
+                other => other.to_string(),
+            };
+            let msg = if matches!(e, RpcError::Api { code: 5000, .. }) {
+                // Discord показывает окно подтверждения любому аккаунту, а право rpc.voice.read
+                // проверяет уже после нажатия «Authorise»: аккаунт должен быть владельцем или тестером.
+                let account = client.ready["user"]["username"].as_str().unwrap_or("?");
+                format!(
+                    "{} ({detail}).
+{}",
+                    t.discord_denied,
+                    t.discord_oauth_hint.replace("{account}", account)
+                )
+            } else {
+                format!("{}: {detail}", t.discord_denied)
+            };
             return Err(AuthErr::Fatal(msg));
         }
     };

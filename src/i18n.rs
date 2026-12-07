@@ -62,6 +62,7 @@ pub struct Strings {
     pub discord_wait_approve: &'static str,
     pub discord_exchanging: &'static str,
     pub discord_denied: &'static str,
+    pub discord_oauth_hint: &'static str,
     pub discord_exchange_failed: &'static str,
     pub discord_dm: &'static str,
     pub discord_group: &'static str,
@@ -177,6 +178,10 @@ pub static RU: Strings = Strings {
     discord_wait_approve: "Подтвердите доступ в окне Discord…",
     discord_exchanging: "Получение токена…",
     discord_denied: "Авторизация не выполнена",
+    discord_oauth_hint: "Если вы нажали «Отмена» — просто авторизуйтесь ещё раз. Если нажали «Authorise», а ошибка осталась:
+- в программе Discord сейчас открыт аккаунт «{account}». Приложение в Developer Portal должно быть создано именно этим аккаунтом (частая ошибка — в браузере вход выполнен в другой аккаунт);
+- либо добавьте «{account}» в Developer Portal > App Testers и примите приглашение;
+- если приложение создано внутри Team, добавьте себя в App Testers.",
     discord_exchange_failed: "Не удалось получить токен (проверьте Client Secret)",
     discord_dm: "Личный звонок",
     discord_group: "Групповой звонок",
@@ -290,6 +295,10 @@ pub static EN: Strings = Strings {
     discord_wait_approve: "Approve access in the Discord window…",
     discord_exchanging: "Getting token…",
     discord_denied: "Authorization failed",
+    discord_oauth_hint: "If you clicked “Cancel”, just authorize again. If you clicked “Authorise” and still see this:
+- the Discord app is logged in as “{account}”. The application in the Developer Portal must be created by this account (a common mistake is being logged into another account in the browser);
+- or add “{account}” under Developer Portal > App Testers and accept the invite;
+- if the application belongs to a Team, add yourself to App Testers.",
     discord_exchange_failed: "Could not get a token (check the Client Secret)",
     discord_dm: "Direct call",
     discord_group: "Group call",

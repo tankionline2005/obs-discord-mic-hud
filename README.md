@@ -56,6 +56,19 @@ Discord отдаёт состояние микрофона только прил
 
 Если оверлеем будет пользоваться кто-то ещё с **вашим** приложением, добавьте его в Developer Portal → **App Testers** (до 50 человек). Либо пусть создаст своё приложение, это проще.
 
+
+### Если авторизация в Discord не проходит
+
+**«Нет доступа… Discord 5000: OAuth2 Error» после нажатия «Authorise».** Окно подтверждения Discord показывает любому аккаунту. А право `rpc.voice.read` он проверяет уже после нажатия кнопки и выдаёт его только **владельцу приложения и его тестерам**. Проверьте:
+
+1. **Тот ли аккаунт открыт в программе Discord.** Текст ошибки называет аккаунт, который сейчас открыт в Discord. Приложение в Developer Portal должно быть создано **этим же** аккаунтом. Частая ошибка: в браузере вход выполнен в другой аккаунт, а не тот, что в программе.
+2. **Либо добавьте аккаунт в тестеры.** Developer Portal → ваше приложение → **App Testers** → добавьте аккаунт и **примите приглашение** (оно придёт в Discord или на почту).
+3. **Приложение создано внутри Team?** Тогда добавьте себя в App Testers, как в пункте 2.
+4. После исправления нажмите в Mic HUD **«Авторизовать в Discord»** ещё раз.
+
+Точный ответ Discord виден на вкладке **Диагностика** и в логе: **Диагностика → Открыть папку логов**, строка `AUTHORIZE не удался`.
+
+**«Не удалось получить токен».** Проверьте Client Secret: после **Reset Secret** старый перестаёт работать, сохраните новый. Проверьте также, что в OAuth2 → Redirects есть `http://localhost`.
 ---
 
 ## Управление
@@ -272,6 +285,7 @@ No admin rights are needed. Discord is reached only through the local IPC pipe, 
 ### Known limitations
 
 - Discord grants `rpc.voice.read` only to the application owner and up to 50 testers, so each user needs their own Discord application. Discord RPC is officially a "private beta" and may change; the Discord source sits behind a replaceable `StatusSource` adapter.
+- **“Discord 5000: OAuth2 Error” after clicking “Authorise”**: the account logged into the Discord app must be the owner of the application (or an accepted App Tester). The error message names the current account.
 - In PTT mode the overlay can't tell whether the key is held, so PTT is always shown in yellow.
 - Exclusive fullscreen games hide regular windows; use borderless windowed mode.
 - Capture exclusion requires Windows 10 2004+.

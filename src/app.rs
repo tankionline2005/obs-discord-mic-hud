@@ -283,6 +283,8 @@ impl App {
         if self.applied.passthrough != Some(passthrough) {
             ctx.send_viewport_cmd(ViewportCommand::MousePassthrough(passthrough));
             self.applied.passthrough = Some(passthrough);
+            // winit при этом вернёт стили заголовка — следующий кадр сразу уберёт их снова.
+            ctx.request_repaint();
         }
         if self.applied.protected != Some(protected) {
             // WDA_EXCLUDEFROMCAPTURE (Windows 10 2004+).
@@ -441,6 +443,10 @@ impl eframe::App for App {
             if let Some((x, y)) = win::ensure_on_screen(h) {
                 self.config.overlay.position = Some([x, y]);
             }
+        }
+        if let Some(h) = self.hwnd {
+            // Дёшево: пишет стили, только если winit их сбросил.
+            win::apply_overlay_styles(h);
         }
         self.handle_tray(ctx);
         self.housekeeping();

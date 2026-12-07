@@ -3,6 +3,7 @@
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, ERROR_SUCCESS, GetLastError, HANDLE, HWND, POINT, RECT};
+use windows::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
 };
@@ -11,8 +12,9 @@ use windows::Win32::System::Registry::{
 };
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GWL_EXSTYLE, GWL_STYLE, GetCursorPos, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_BORDER, WS_CAPTION,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
 };
 use windows::core::{HSTRING, w};
 
@@ -95,15 +97,40 @@ fn primary_work_origin() -> (i32, i32) {
 }
 
 /// Сделать окно «инструментальным»: не в Alt+Tab и не забирает фокус у игры при клике.
-/// winit может перезаписать расширенные стили (например, при смене сквозного режима),
-/// поэтому функция идемпотентна и вызывается периодически.
+/// Кроме того, убрать стили заголовка: winit оставляет WS_CAPTION/WS_SYSMENU даже у окна
+/// без рамки (рамку он прячет в WM_NCCALCSIZE), и Windows 11 рисует поверх оверлея тонкую
+/// рамку и «призрачную» кнопку закрытия при наведении.
+/// winit перезаписывает стили при каждой смене флагов окна (например, сквозного режима),
+/// поэтому функция идемпотентна и вызывается каждый кадр (пишет, только если что-то не так).
 pub fn apply_overlay_styles(hwnd: HWND) {
     unsafe {
         let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let want = ex | (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) as isize;
-        if want != ex {
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, want);
+        let want_ex = ex | (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) as isize;
+        let st = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let frame = (WS_CAPTION | WS_SYSMENU | WS_BORDER | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX).0 as isize;
+        let want_st = (st & !frame) | WS_POPUP.0 as isize;
+        if want_ex == ex && want_st == st {
+            return;
         }
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, want_ex);
+        SetWindowLongPtrW(hwnd, GWL_STYLE, want_st);
+        let _ = SetWindowPos(
+            hwnd,
+            None,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+        // Windows 11: без системной рамки окна (на Windows 10 атрибут не поддерживается — не страшно).
+        let none = DWMWA_COLOR_NONE;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR,
+            &none as *const u32 as *const std::ffi::c_void,
+            std::mem::size_of::<u32>() as u32,
+        );
     }
 }
 

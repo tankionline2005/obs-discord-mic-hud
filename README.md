@@ -82,7 +82,7 @@ Discord отдаёт состояние микрофона только прил
 
 **Мут кликом.** Клик по круглому значку микрофона в строке Discord или OBS включает или выключает микрофон в этом приложении. Это работает и в сквозном режиме: окно ловит клик, только когда курсор над значком, а всё остальное по-прежнему проходит насквозь. Для Discord нужно дополнительное право `rpc.voice.write`: если вы авторизовались в версии до 0.1.2, нажмите «Авторизовать в Discord» ещё раз, иначе при клике оверлей подскажет это сам. Функцию можно выключить в настройках («Включать/выключать микрофон кликом по значку»), тогда это право не запрашивается.
 
-**Кнопка звука Discord (наушники).** Включается в настройках оверлея и работает так же, как в Discord: выключает звук вместе с микрофоном, а при включении звука возвращает микрофон в то состояние, в котором он был до этого. Клик по микрофону при выключенном звуке включает и звук, и микрофон.
+**Кнопка звука Discord (наушники).** Включена по умолчанию (отключается в настройках оверлея) и работает так же, как в Discord: выключает звук вместе с микрофоном, а при включении звука возвращает микрофон в то состояние, в котором он был до этого. Клик по микрофону при выключенном звуке включает и звук, и микрофон.
 
 **Расположение значков.** Значки-кнопки можно поставить слева или справа от логотипа приложения.
 
@@ -299,7 +299,7 @@ Tray icon: left click opens settings. The right-click menu lets you show or hide
 
 **Click to mute.** Click the round mic icon in the Discord or OBS row to mute or unmute that app. This also works in click-through mode: the window catches the click only while the cursor is over an icon. Discord needs the extra `rpc.voice.write` permission, so if you authorized before v0.1.2, click **Authorize in Discord** again (the overlay tells you if needed). Turn the feature off in settings and that permission is not requested.
 
-**Discord sound button (headphones).** Enable it in the overlay settings. It behaves like Discord's own: it deafens together with the mic, and undeafening restores the mic to its previous state. Clicking the mic while deafened turns both back on.
+**Discord sound button (headphones).** On by default (can be turned off in the overlay settings). It behaves like Discord's own: it deafens together with the mic, and undeafening restores the mic to its previous state. Clicking the mic while deafened turns both back on.
 
 **Icon placement.** Icon buttons can sit left or right of the app logo. The conflict border can pulse or stay steady.
 

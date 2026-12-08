@@ -122,7 +122,7 @@ impl Default for OverlayConfig {
             show_summary: true,
             show_status_text: true,
             click_to_toggle: true,
-            discord_sound_button: false,
+            discord_sound_button: true,
             icons_side: IconSide::Left,
             pulse_conflict: true,
             hidden: false,

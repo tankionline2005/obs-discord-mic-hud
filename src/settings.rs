@@ -5,7 +5,7 @@ use std::time::Duration;
 use egui::{Color32, RichText};
 
 use crate::adapters::Report;
-use crate::config::{Colors, Config, config_path};
+use crate::config::{Colors, Config, IconSide, config_path};
 use crate::discord::adapter::{DiscordCommand, valid_client_id};
 use crate::i18n::{Lang, Strings, tr};
 use crate::obs::adapter::ObsCommand;
@@ -22,6 +22,8 @@ pub enum Tab {
     Obs,
     Diagnostics,
 }
+
+const REPO_URL: &str = "https://github.com/tankionline2005/obs-discord-mic-hud";
 
 /// Действия, которые окно настроек просит выполнить приложение.
 pub enum Action {
@@ -79,6 +81,10 @@ pub fn show(
             (Tab::Diagnostics, t.tab_diagnostics),
         ] {
             ui.selectable_value(&mut st.tab, tab, name);
+        }
+        // Не вкладка, а ссылка: открывает репозиторий в браузере, текущая вкладка остаётся.
+        if ui.selectable_label(false, "GitHub").on_hover_text(REPO_URL).clicked() {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(REPO_URL));
         }
     });
     ui.separator();
@@ -155,6 +161,15 @@ fn overlay(ui: &mut egui::Ui, t: &Strings, cfg: &mut Config, actions: &mut Vec<A
     if o.click_to_toggle {
         ui.label(RichText::new(t.click_to_toggle_hint).weak());
     }
+    ui.checkbox(&mut o.discord_sound_button, t.discord_sound_button);
+    if o.discord_sound_button {
+        ui.label(RichText::new(t.discord_sound_button_hint).weak());
+    }
+    ui.horizontal(|ui| {
+        ui.label(t.icons_side);
+        ui.radio_value(&mut o.icons_side, IconSide::Left, t.icons_left);
+        ui.radio_value(&mut o.icons_side, IconSide::Right, t.icons_right);
+    });
     ui.checkbox(&mut o.always_on_top, t.always_on_top);
     ui.checkbox(&mut o.click_through, t.click_through)
         .on_hover_text(t.click_through_hint);
@@ -164,6 +179,9 @@ fn overlay(ui: &mut egui::Ui, t: &Strings, cfg: &mut Config, actions: &mut Vec<A
     ui.checkbox(&mut o.exclude_from_capture, t.exclude_capture)
         .on_hover_text(t.exclude_capture_hint);
     ui.checkbox(&mut o.highlight_conflict, t.highlight_conflict);
+    if o.highlight_conflict {
+        ui.indent("pulse", |ui| ui.checkbox(&mut o.pulse_conflict, t.pulse_conflict));
+    }
     ui.add_space(8.0);
 
     egui::Grid::new("overlay")

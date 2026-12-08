@@ -20,6 +20,8 @@ pub enum DiscordCommand {
     Reconnect,
     /// Переключить мут (клик по значку в оверлее). Нужен scope `rpc.voice.write`.
     ToggleMute,
+    /// Переключить звук (наушники), как кнопка в Discord. Нужен scope `rpc.voice.write`.
+    ToggleDeafen,
 }
 
 pub struct DiscordAdapter;
@@ -84,7 +86,7 @@ impl StatusSource for DiscordAdapter {
                         break;
                     }
                     // Нет соединения — переключать нечего.
-                    Wake::Command(DiscordCommand::ToggleMute) => {}
+                    Wake::Command(DiscordCommand::ToggleMute | DiscordCommand::ToggleDeafen) => {}
                     Wake::Timer => break,
                     Wake::ConfigChanged => {
                         // Пересоздаём сессию только при изменении настроек Discord.
@@ -170,7 +172,8 @@ async fn session(io: &mut AdapterIo<DiscordCommand>, backoff: &mut Backoff, pend
                     w = wait(io, None) => match w {
                         Wake::Command(DiscordCommand::Authorize) => { *pending_authorize = true; break }
                         Wake::Command(DiscordCommand::Reconnect) => return End::Restart,
-                        Wake::Command(DiscordCommand::Logout | DiscordCommand::ToggleMute) | Wake::Timer => {}
+                        Wake::Command(DiscordCommand::Logout | DiscordCommand::ToggleMute | DiscordCommand::ToggleDeafen)
+                        | Wake::Timer => {}
                         Wake::ConfigChanged => if io.cfg().discord != cfg.discord { return End::Restart },
                         Wake::Shutdown => return End::Shutdown,
                     }
@@ -295,20 +298,15 @@ async fn session(io: &mut AdapterIo<DiscordCommand>, backoff: &mut Backoff, pend
                     let _ = secrets::delete(keys::DISCORD_TOKEN);
                     return End::Restart;
                 }
-                Wake::Command(DiscordCommand::ToggleMute) => {
+                Wake::Command(cmd @ (DiscordCommand::ToggleMute | DiscordCommand::ToggleDeafen)) => {
                     if !can_write {
                         notice(io, t.discord_need_write.to_string());
                         continue;
                     }
-                    // Как в самом Discord: снятие мута при «отключённом звуке» включает и звук.
-                    let args = if voice.self_deaf {
-                        json!({ "deaf": false, "mute": false })
-                    } else {
-                        json!({ "mute": !voice.self_mute })
-                    };
+                    let args = voice.toggle_args(matches!(cmd, DiscordCommand::ToggleDeafen));
                     match client.request("SET_VOICE_SETTINGS", args, None, REQ_TIMEOUT).await {
                         Ok(v) => {
-                            tracing::info!("Discord: мут переключён пользователем");
+                            tracing::info!("Discord: {cmd:?} по клику пользователя");
                             voice.apply_settings(&v);
                             publish(io, &voice, t);
                         }
@@ -481,18 +479,37 @@ struct Voice {
     in_voice: bool,
     server_mute: bool,
     suppress: bool,
+    /// Был ли выключен микрофон до отключения звука: после включения звука он возвращается в это состояние.
+    mute_before_deaf: bool,
 }
 
 impl Voice {
     fn apply_settings(&mut self, v: &Value) {
+        let (was_deaf, old_mute) = (self.self_deaf, self.self_mute);
         if let Some(m) = v["mute"].as_bool() {
             self.self_mute = m;
         }
         if let Some(d) = v["deaf"].as_bool() {
             self.self_deaf = d;
         }
+        if self.self_deaf && !was_deaf {
+            self.mute_before_deaf = old_mute;
+        }
         if let Some(mode) = v["mode"]["type"].as_str() {
             self.ptt = mode == "PUSH_TO_TALK";
+        }
+    }
+
+    /// Аргументы SET_VOICE_SETTINGS для клика по кнопке — по той же логике, что кнопки Discord:
+    /// - наушники: выключить звук (микрофон выключается вместе с ним) или включить звук,
+    ///   вернув микрофону состояние, которое было до выключения звука;
+    /// - микрофон при выключенном звуке включает и звук, и микрофон; иначе просто переключает мут.
+    fn toggle_args(&self, deafen_button: bool) -> Value {
+        match (deafen_button, self.self_deaf) {
+            (true, false) => json!({ "deaf": true }),
+            (true, true) => json!({ "deaf": false, "mute": self.mute_before_deaf }),
+            (false, true) => json!({ "deaf": false, "mute": false }),
+            (false, false) => json!({ "mute": !self.self_mute }),
         }
     }
 
@@ -576,5 +593,45 @@ async fn refresh_channel(client: &RpcClient, voice: &mut Voice, sub: &mut Option
         {
             voice.apply_voice_state(&me["voice_state"]);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn voice(mute: bool, deaf: bool) -> Voice {
+        let mut v = Voice::default();
+        v.apply_settings(&json!({ "mute": mute, "deaf": false }));
+        if deaf {
+            // Discord сообщает mute=true, пока звук выключен.
+            v.apply_settings(&json!({ "mute": true, "deaf": true }));
+        }
+        v
+    }
+
+    #[test]
+    fn deafen_button_like_discord() {
+        assert_eq!(voice(false, false).toggle_args(true), json!({ "deaf": true }));
+        // Звук включается — микрофон возвращается к состоянию до выключения звука.
+        assert_eq!(
+            voice(false, true).toggle_args(true),
+            json!({ "deaf": false, "mute": false })
+        );
+        assert_eq!(
+            voice(true, true).toggle_args(true),
+            json!({ "deaf": false, "mute": true })
+        );
+    }
+
+    #[test]
+    fn mic_button_like_discord() {
+        assert_eq!(voice(false, false).toggle_args(false), json!({ "mute": true }));
+        assert_eq!(voice(true, false).toggle_args(false), json!({ "mute": false }));
+        // Микрофон при выключенном звуке включает и звук, и микрофон.
+        assert_eq!(
+            voice(true, true).toggle_args(false),
+            json!({ "deaf": false, "mute": false })
+        );
     }
 }

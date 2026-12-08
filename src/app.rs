@@ -9,13 +9,13 @@ use tokio::sync::watch;
 use windows::Win32::Foundation::HWND;
 
 use crate::adapters::{self, AdapterHandle, Report};
-use crate::config::Config;
+use crate::config::{Config, IconSide};
 use crate::discord::adapter::{DiscordAdapter, DiscordCommand};
 use crate::i18n::tr;
 use crate::obs::adapter::{ObsAdapter, ObsCommand};
-use crate::overlay::{self, Row, Source, View};
+use crate::overlay::{self, Button, ButtonKind, Glyph, Row, Source, View};
 use crate::settings::{self, Action, SettingsUi};
-use crate::state::{SourceState, Summary, Transmit, is_conflict, summarize};
+use crate::state::{Mic, OffReason, SourceState, Summary, Transmit, is_conflict, summarize};
 use crate::tray::{Tray, TrayAction};
 use crate::win;
 
@@ -184,15 +184,38 @@ impl App {
             if show {
                 // Сообщение (например, «нужна авторизация») на несколько секунд заменяет текст состояния.
                 let notice = r.notice.as_ref().filter(|(_, at)| at.elapsed() < NOTICE_TIME);
+                let mic = match &r.state {
+                    SourceState::Live(m) | SourceState::NoVoice(m) => Some(m),
+                    _ => None,
+                };
+                let clickable = ov.click_to_toggle && mic.is_some();
+                let mut buttons = vec![Button {
+                    kind: ButtonKind::Mic,
+                    color,
+                    glyph,
+                    clickable,
+                }];
+                if source == Source::Discord && ov.discord_sound_button {
+                    let (c, g) = match mic {
+                        Some(Mic::Off(OffReason::Deafened)) => (colors.off, Glyph::Off),
+                        Some(_) => (colors.on, Glyph::On),
+                        None => (colors.unavailable, Glyph::Unknown),
+                    };
+                    buttons.push(Button {
+                        kind: ButtonKind::Sound,
+                        color: overlay::rgb(c),
+                        glyph: g,
+                        clickable,
+                    });
+                }
                 rows.push(Row {
                     source,
                     name,
                     logo,
                     text: notice.map_or(text, |(n, _)| n.clone()),
                     color,
-                    glyph,
+                    buttons,
                     dim,
-                    clickable: ov.click_to_toggle && matches!(r.state, SourceState::Live(_) | SourceState::NoVoice(_)),
                     notice: notice.is_some(),
                 });
             }
@@ -202,7 +225,7 @@ impl App {
         // Конфликт (в одном приложении звук идёт, в другом нет) — мигающая рамка цвета PTT.
         // Включённый микрофон — постоянная яркая рамка (без мигания, чтобы не раздражать на стриме).
         let alert = if conflict && ov.highlight_conflict {
-            Some((overlay::rgb(colors.ptt), true))
+            Some((overlay::rgb(colors.ptt), ov.pulse_conflict))
         } else if summary == Summary::SomeOn {
             Some((overlay::rgb(colors.on), false))
         } else {
@@ -220,6 +243,7 @@ impl App {
                 rows,
                 summary: summary_row,
                 show_text: ov.show_status_text,
+                icons_right: ov.icons_side == IconSide::Right,
                 alert,
             },
             summary,
@@ -504,8 +528,9 @@ impl eframe::App for App {
                 self.config.overlay.scale = s;
             }
             match resp.clicked {
-                Some(Source::Discord) => self.discord.send(DiscordCommand::ToggleMute),
-                Some(Source::Obs) => self.obs.send(ObsCommand::ToggleMute),
+                Some((Source::Discord, ButtonKind::Mic)) => self.discord.send(DiscordCommand::ToggleMute),
+                Some((Source::Discord, ButtonKind::Sound)) => self.discord.send(DiscordCommand::ToggleDeafen),
+                Some((Source::Obs, _)) => self.obs.send(ObsCommand::ToggleMute),
                 None => {}
             }
             // Для сквозного режима: где на экране значки (в физических пикселях).

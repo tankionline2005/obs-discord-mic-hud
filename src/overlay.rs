@@ -23,18 +23,35 @@ pub enum Source {
     Obs,
 }
 
+/// Что делает круглая кнопка-значок.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ButtonKind {
+    /// Микрофон.
+    Mic,
+    /// Звук (наушники), только Discord.
+    Sound,
+}
+
+pub struct Button {
+    pub kind: ButtonKind,
+    pub color: Color32,
+    pub glyph: Glyph,
+    /// Клик переключает состояние в приложении.
+    pub clickable: bool,
+}
+
 pub struct Row {
     pub source: Source,
     pub name: &'static str,
     /// Логотип приложения; если не загрузился — вместо него пишется `name`.
     pub logo: Option<egui::TextureId>,
     pub text: String,
+    /// Цвет текста состояния.
     pub color: Color32,
-    pub glyph: Glyph,
+    /// Значки-кнопки: микрофон и (для Discord, по желанию) звук.
+    pub buttons: Vec<Button>,
     /// Приглушённо (например, Discord вне голосового канала).
     pub dim: bool,
-    /// Клик по значку переключает мут.
-    pub clickable: bool,
     /// `text` — временное сообщение (например, ошибка переключения).
     pub notice: bool,
 }
@@ -44,6 +61,8 @@ pub struct View {
     pub summary: Option<(String, Color32)>,
     /// Показывать текст состояния рядом со значком.
     pub show_text: bool,
+    /// Значки справа от логотипа (иначе слева).
+    pub icons_right: bool,
     /// Рамка, привлекающая внимание: цвет и мигание.
     pub alert: Option<(Color32, bool)>,
 }
@@ -124,7 +143,7 @@ pub struct Response {
     /// Новый масштаб, если пользователь тянет за угол.
     pub new_scale: Option<f32>,
     /// По какому значку кликнули.
-    pub clicked: Option<Source>,
+    pub clicked: Option<(Source, ButtonKind)>,
     /// Области кликабельных значков (в точках, от левого верхнего угла окна).
     pub icon_rects: Vec<Rect>,
 }
@@ -178,7 +197,13 @@ pub fn show(
         .filter(|r| view.show_text || r.forced_text())
         .map(|r| measure(&r.text, &text_font) + gap)
         .fold(0.0, f32::max);
-    let mut width = pad * 2.0 + icon_d + gap + name_w + text_w;
+    let icon_gap = 4.0 * s;
+    let icons_w = view
+        .rows
+        .iter()
+        .map(|r| r.buttons.len() as f32 * (icon_d + icon_gap) - icon_gap)
+        .fold(0.0, f32::max);
+    let mut width = pad * 2.0 + icons_w + gap + name_w + text_w;
     let sum_h = if view.summary.is_some() { 22.0 * s } else { 0.0 };
     if let Some((text, _)) = &view.summary {
         width = width.max(pad * 2.0 + measure(text, &sum_font) + 8.0 * s);
@@ -226,29 +251,37 @@ pub fn show(
     let mut clicked = None;
     let mut icon_rects = Vec::new();
     let mut y = pad;
+    // Колонки: [значки][логотип] или [логотип][значки], затем текст.
+    let (icons_x, name_x) = if view.icons_right {
+        (pad + name_w + gap, pad)
+    } else {
+        (pad, pad + icons_w + gap)
+    };
+    let text_x = pad + icons_w + gap + name_w + gap;
     for row in &view.rows {
         let alpha = if row.dim { 0.55 } else { 1.0 };
-        let center = pos2(pad + icon_d / 2.0, y + row_h / 2.0);
-        if row.clickable {
-            let hit = Rect::from_center_size(center, Vec2::splat(icon_d + 4.0 * s));
-            icon_rects.push(hit);
-            let resp = ui.interact(hit, ui.scope_id().with(("icon", row.name)), Sense::click());
-            if resp.hovered() && pointer_valid {
-                painter.circle_stroke(center, icon_d / 2.0 + 2.0 * s, Stroke::new(1.5 * s, text_col));
-                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        let cy = y + row_h / 2.0;
+        for (i, b) in row.buttons.iter().enumerate() {
+            let center = pos2(icons_x + icon_d / 2.0 + i as f32 * (icon_d + icon_gap), cy);
+            if b.clickable {
+                let hit = Rect::from_center_size(center, Vec2::splat(icon_d + icon_gap));
+                icon_rects.push(hit);
+                let resp = ui.interact(hit, ui.scope_id().with((row.name, i)), Sense::click());
+                if resp.hovered() && pointer_valid {
+                    painter.circle_stroke(center, icon_d / 2.0 + 2.0 * s, Stroke::new(1.5 * s, text_col));
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if resp.clicked() && pointer_valid {
+                    clicked = Some((row.source, b.kind));
+                }
             }
-            if resp.clicked() && pointer_valid {
-                clicked = Some(row.source);
+            let color = b.color.gamma_multiply(alpha);
+            match b.kind {
+                ButtonKind::Mic => draw_mic_icon(painter, center, icon_d / 2.0, color, b.glyph),
+                ButtonKind::Sound => draw_headphones_icon(painter, center, icon_d / 2.0, color, b.glyph),
             }
         }
-        draw_mic_icon(
-            painter,
-            center,
-            icon_d / 2.0,
-            row.color.gamma_multiply(alpha),
-            row.glyph,
-        );
-        let name_x = pad + icon_d + gap;
+        let center = pos2(name_x, cy);
         match row.logo {
             Some(tex) => {
                 let r = Rect::from_min_size(pos2(name_x, center.y - logo_d / 2.0), vec2(logo_d, logo_d));
@@ -267,7 +300,7 @@ pub fn show(
         }
         if view.show_text || row.forced_text() {
             painter.text(
-                pos2(name_x + name_w + gap, center.y),
+                pos2(text_x, center.y),
                 Align2::LEFT_CENTER,
                 &row.text,
                 text_font.clone(),
@@ -331,6 +364,35 @@ impl Row {
 fn lighten(c: Color32) -> Color32 {
     let f = |v: u8| (v as f32 + (255.0 - v as f32) * 0.25) as u8;
     Color32::from_rgba_unmultiplied(f(c.r()), f(c.g()), f(c.b()), c.a())
+}
+
+/// Значок: цветной круг с наушниками (перечёркнутыми, если звук выключен).
+fn draw_headphones_icon(p: &egui::Painter, c: Pos2, r: f32, color: Color32, glyph: Glyph) {
+    p.circle_filled(c, r, color);
+    let fg = Color32::from_rgba_unmultiplied(255, 255, 255, (color.a() as f32 * 0.95) as u8);
+    let w = r * 0.13;
+    // Оголовье (верхняя полуокружность).
+    let arc_c = pos2(c.x, c.y + r * 0.05);
+    let ar = r * 0.48;
+    let pts: Vec<Pos2> = (0..=16)
+        .map(|i| {
+            let a = PI + PI * i as f32 / 16.0;
+            pos2(arc_c.x + ar * a.cos(), arc_c.y + ar * a.sin())
+        })
+        .collect();
+    p.add(Shape::line(pts, Stroke::new(w, fg)));
+    // Чашки.
+    for dx in [-1.0, 1.0] {
+        let x = c.x + dx * (ar - r * 0.06);
+        let cup = Rect::from_center_size(pos2(x, c.y + r * 0.22), vec2(r * 0.26, r * 0.42));
+        p.rect_filled(cup, CornerRadius::same((r * 0.08) as u8), fg);
+    }
+    if glyph == Glyph::Off {
+        let a = pos2(c.x - r * 0.62, c.y - r * 0.62);
+        let b = pos2(c.x + r * 0.62, c.y + r * 0.62);
+        p.line_segment([a, b], Stroke::new(w * 2.6, color));
+        p.line_segment([a, b], Stroke::new(w * 1.2, fg));
+    }
 }
 
 /// Значок: цветной круг с микрофоном (перечёркнутым, если выключен) или «?».

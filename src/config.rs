@@ -35,6 +35,12 @@ pub struct OverlayConfig {
     /// Клик по значку микрофона переключает мут в соответствующем приложении.
     /// Для Discord требует scope `rpc.voice.write` (запрашивается, только когда включено).
     pub click_to_toggle: bool,
+    /// Кнопка звука (наушники) Discord рядом с микрофоном, как в самом Discord.
+    pub discord_sound_button: bool,
+    /// С какой стороны от логотипа приложения стоят значки-кнопки.
+    pub icons_side: IconSide,
+    /// Пульсация рамки при конфликте (иначе рамка горит ровно).
+    pub pulse_conflict: bool,
     /// Временно скрыт (через трей).
     pub hidden: bool,
     pub always_on_top: bool,
@@ -51,6 +57,13 @@ pub struct OverlayConfig {
     /// Позиция левого верхнего угла в физических пикселях экрана.
     pub position: Option<[i32; 2]>,
     pub colors: Colors,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IconSide {
+    Left,
+    Right,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -109,6 +122,9 @@ impl Default for OverlayConfig {
             show_summary: true,
             show_status_text: true,
             click_to_toggle: true,
+            discord_sound_button: false,
+            icons_side: IconSide::Left,
+            pulse_conflict: true,
             hidden: false,
             always_on_top: true,
             click_through: false,

@@ -79,6 +79,17 @@ impl SourceState {
         }
     }
 
+    /// Как включён микрофон в самом приложении — для поиска конфликта.
+    /// В отличие от [`Self::transmitting`], Discord вне голосового канала оценивается по своему
+    /// переключателю микрофона: «включён в обоих приложениях» — это не конфликт, даже если
+    /// в Discord сейчас нет звонка.
+    pub fn mic_setting(&self) -> Transmit {
+        match self {
+            SourceState::NoVoice(m) => SourceState::Live(*m).transmitting(),
+            s => s.transmitting(),
+        }
+    }
+
     /// Состояние «недоступно» (серый цвет) — после тайм-аута потери связи и т.п.
     pub fn is_unavailable(&self, lost_timeout: std::time::Duration) -> bool {
         match self {
@@ -154,6 +165,16 @@ mod tests {
         assert!(is_conflict(Yes, No));
         assert!(!is_conflict(Yes, Unknown));
         assert!(!is_conflict(No, No));
+    }
+
+    #[test]
+    fn mic_on_outside_voice_is_not_a_conflict() {
+        let discord = SourceState::NoVoice(Mic::On);
+        let obs = SourceState::Live(Mic::On);
+        assert_eq!(discord.transmitting(), Transmit::No);
+        assert!(!is_conflict(discord.mic_setting(), obs.mic_setting()));
+        let muted = SourceState::NoVoice(Mic::Off(OffReason::Muted));
+        assert!(is_conflict(muted.mic_setting(), obs.mic_setting()));
     }
 
     #[test]

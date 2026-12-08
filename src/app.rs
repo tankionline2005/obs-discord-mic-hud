@@ -159,7 +159,13 @@ impl App {
         let td = transmit(d, self.config.discord.enabled);
         let to = transmit(o, self.config.obs.enabled);
         let summary = summarize(td, to);
-        let conflict = is_conflict(td, to);
+        // Конфликт — когда микрофон по-разному включён в самих приложениях
+        // (Discord вне звонка тоже учитывается по своему переключателю).
+        let setting = |r: &Report, on: bool| if on { r.state.mic_setting() } else { Transmit::Ignored };
+        let conflict = is_conflict(
+            setting(d, self.config.discord.enabled),
+            setting(o, self.config.obs.enabled),
+        );
         let on_names: Vec<&str> = [("Discord", td), ("OBS", to)]
             .iter()
             .filter(|(_, x)| *x == Transmit::Yes)
